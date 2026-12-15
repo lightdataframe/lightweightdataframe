@@ -17,7 +17,7 @@ Supports the following operations:
 
 
 ```java
-        List<Person> people = Arrays.asList(
+List<Person> people = Arrays.asList(
         new Person(20, 180, 60),
         new Person(60, 156, 76),
         new Person(30, 160, 60),
