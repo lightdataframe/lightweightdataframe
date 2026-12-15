@@ -784,7 +784,6 @@ public class Dataframe implements Serializable, Cloneable
         return result;
     }
 
-
     /**
      * Sorts the dataframe rows by the given {@link RowScorer}.<br>
      * See {@link Sorter} for common scoring strategies.
@@ -961,6 +960,143 @@ public class Dataframe implements Serializable, Cloneable
         aggregated.data = new ArrayList<>(data);
         return aggregated;
     }
+
+
+    /**
+     * Samples rows uniformly.
+     * @param n sample size, must be >= 0
+     * @param replacement replacement. If true rows can be sampled multiple times, if false each row can be sampled
+     *                    a single time only
+     * @return a new dataframe containing the sampled rows
+     */
+    public Dataframe sample(int n, boolean replacement)
+    {
+        if(n < 0)
+            throw new IllegalArgumentException("k must be >= 0");
+
+        List<Double> weights = IntStream.range(0, data.size())
+                .mapToDouble(i -> 1d)
+                .boxed()
+                .collect(Collectors.toList());
+
+        List<Integer> indices = sampleIndices(weights, n, replacement);
+
+        List<Map<String, Double>> sampledData = new ArrayList<>();
+        for(int i : indices)
+            sampledData.add(new LinkedHashMap<>(data.get(i)));
+
+        Dataframe sampled = new Dataframe();
+        sampled.data = sampledData;
+
+        return sampled;
+    }
+
+    /**
+     * Performs weighted sampling with each row weight calculated using the given {@code RowMapper}.
+     * @param n sample size, must be >= 0
+     * @param replacement replacement. If true rows can be sampled multiple times, if false each row can be sampled
+     *                    a single time only
+     * @param scorer {@code RowScorer} to associate a weight to each row. Weights must be >= 0. Rows with a nan weight
+     *                                      are given a weight of 0 (can't be sampled)
+     * @return a new dataframe containing the sampled rows
+     */
+    public Dataframe sample(int n, boolean replacement, RowScorer scorer)
+    {
+        if(n < 0)
+            throw new IllegalArgumentException("n must be >= 0");
+        if(scorer == null)
+            throw new IllegalArgumentException("scorer is null");
+
+
+        List<Double> weights = IntStream.range(0, data.size())
+                .mapToDouble(i -> scorer.getRowScore(this, i))
+                .boxed()
+                .collect(Collectors.toList());
+
+        for(int i = 0; i < weights.size(); i++)
+        {
+            double w = weights.get(i);
+            if (w < 0)
+                throw new IllegalArgumentException("weight for row " + i +" is negative");
+        }
+
+        List<Integer> indices = sampleIndices(weights, n, replacement);
+
+        List<Map<String, Double>> sampledData = new ArrayList<>();
+        for(int i : indices)
+            sampledData.add(new LinkedHashMap<>(data.get(i)));
+
+        Dataframe sampled = new Dataframe();
+        sampled.data = sampledData;
+
+        return sampled;
+    }
+
+
+    /**
+     * Sample indices proportionally to the given array of weights.
+     *
+     * @param weights weights for each index. Indices with a nan weight will receive a weight of 0 (i.e. can't be sampled).
+     * @param n number of indices to sample
+     * @param replacement whether sampling is done with replacement
+     * @return list with the sampled indices. If weights is empty or contains all nans an empty list is returned
+     * @throws IllegalArgumentException if k < 0 or if any weight is < 0
+     */
+    private static List<Integer> sampleIndices(List<Double> weights, int n, boolean replacement)
+    {
+        if(n < 0)
+            throw new IllegalArgumentException("n must be non-negative");
+
+
+        List<Integer> draws = new ArrayList<>();
+        List<Integer> remainingIndices = new ArrayList<>();
+        List<Double> remainingWeights = new ArrayList<>();
+        double total = 0;
+
+        for(int i = 0; i < weights.size(); i++)
+        {
+            double w =  weights.get(i);
+            if(Double.isNaN(w) || w == 0)
+                continue;
+            if(w < 0)
+                throw new IllegalArgumentException("weights must be non-negative");
+            remainingWeights.add(w);
+            remainingIndices.add(i);
+            total += w;
+        }
+
+        if(remainingWeights.isEmpty()) // Weights was empty or all nans
+            return draws;
+
+        Random random = new Random();
+
+        while(draws.size() < n && remainingWeights.size() > 0)
+        {
+            double r = random.nextDouble() * total;
+            for(int i = 0; i < remainingWeights.size(); i++)
+            {
+                double w = remainingWeights.get(i);
+                r -= w;
+                if (r < 0)
+                {
+                    draws.add(remainingIndices.get(i));
+                    if(!replacement)
+                    {
+                        remainingWeights.remove(i);
+                        remainingIndices.remove(i);
+                        total -= w;
+                    }
+                    break;
+                }
+            }
+        }
+        return draws;
+    }
+
+
+
+
+
 
     /**
      * Creates a new collector for converting a stream of elements into a dataframe.

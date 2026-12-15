@@ -19,6 +19,18 @@ public class TestUtil
         }
         return series;
     }
+    public static Series randomSeries(int n, double nanProb)
+    {
+        Series series = new Series();
+        for(int i = 0; i < n; i++)
+        {
+            Double v = Math.random();
+            if(Math.random() < nanProb)
+                v = null;
+            series.add(v);
+        }
+        return series;
+    }
 
     public static Dataframe randomDataframe(int n)
     {

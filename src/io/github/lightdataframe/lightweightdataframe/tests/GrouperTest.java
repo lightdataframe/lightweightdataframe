@@ -99,7 +99,7 @@ public class GrouperTest
     @Test
     void testRandomGroups()
     {
-        Dataframe df = TestUtil.randomDataframe(8);
+        Dataframe df = TestUtil.randomDataframe(16);
 
         Map<Object, Dataframe> groups = df.group(Grouper.random(4,2));
     }

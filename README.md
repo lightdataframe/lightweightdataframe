@@ -52,7 +52,7 @@ Dataframe df = people.stream()
                         .addColumn(AGE, Person::getAge)
         );
 
-        df.printStatistics();
+df.printStatistics();
 
 
 // ---- Sorting ----

@@ -36,7 +36,7 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
     }
 
     /**
-     * Generates a sample series by randomly selecting elements.
+     * Generates a sample series by selecting elements uniformly.
      * The sampling can be done with or without replacement.
      *
      * @param n           The number of elements to sample from this Series. Must be a non-negative integer
@@ -65,6 +65,98 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
         }
         return sample;
     }
+
+
+    /**
+     * Generates a sample series by randomly selecting elements. Weights are associated to series elements through
+     * a weighting function.
+     * The sampling can be done with or without replacement.
+     *
+     * @param n           The number of elements to sample from this Series. Must be a non-negative integer
+     * @param replacement A boolean indicating whether sampling should be with replacement
+     *                    If true, elements can be selected multiple times; otherwise,
+     *                    elements can be selected only one time
+     *                    If false and n > size() then the sample will contain size() elements
+     * @param weightsFunction function to associate weights to series elements. Weights must be >= 0. Elements with a nan weight
+     *                        will have an associated weight of 0 (can't be sampled).
+     * @return A new series containing the sampled elements
+     * @throws IllegalArgumentException if n is negative
+     */
+    public Series sample(int n, boolean replacement, ToDoubleBiFunction<Series, Integer> weightsFunction)
+    {
+        List<Double> w = new ArrayList<>();
+        for(int i = 0; i < size(); i++)
+            w.add(weightsFunction.applyAsDouble(this, i));
+
+        List<Integer> indices = sampleIndices(w, n, replacement);
+
+        Series sample = new Series();
+        for(int index : indices)
+            sample.add(get(index));
+        return sample;
+    }
+
+
+    /**
+     * Sample indices proportionally to the given array of weights.
+     *
+     * @param weights weights for each index. Indices with a nan weight will receive a weight of 0 (i.e. can't be sampled).
+     * @param k number of indices to sample
+     * @param replacement whether sampling is done with replacement
+     * @return list with the sampled indices. If weights is empty or contains all nans an empty list is returned
+     * @throws IllegalArgumentException if k < 0 or if any weight is < 0
+     */
+    private static List<Integer> sampleIndices(List<Double> weights, int k, boolean replacement)
+    {
+        if(k < 0)
+            throw new IllegalArgumentException("k must be non-negative");
+
+
+        List<Integer> draws = new ArrayList<>();
+        List<Integer> remainingIndices = new ArrayList<>();
+        List<Double> remainingWeights = new ArrayList<>();
+        double total = 0;
+
+        for(int i = 0; i < weights.size(); i++)
+        {
+            double w =  weights.get(i);
+            if(Double.isNaN(w) || w == 0)
+                continue;
+            if(w < 0)
+                throw new IllegalArgumentException("weights must be non-negative");
+            remainingWeights.add(w);
+            remainingIndices.add(i);
+            total += w;
+        }
+
+        if(remainingWeights.isEmpty()) // Weights was empty or all nans
+            return draws;
+
+        Random random = new Random();
+
+        while(draws.size() < k && remainingWeights.size() > 0)
+        {
+            double r = random.nextDouble() * total;
+            for(int i = 0; i < remainingWeights.size(); i++)
+            {
+                double w = remainingWeights.get(i);
+                r -= w;
+                if (r < 0)
+                {
+                    draws.add(remainingIndices.get(i));
+                    if(!replacement)
+                    {
+                        remainingWeights.remove(i);
+                        remainingIndices.remove(i);
+                        total -= w;
+                    }
+                    break;
+                }
+            }
+        }
+        return draws;
+    }
+
 
     /**
      * Groups the elements of the series based on the result of applying the specified grouping function.
@@ -786,6 +878,7 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
         stats.put("hasNan", hasNan() ? 1.0 : 0.0);
         return stats;
     }
+
 
     /**
      * Compares the specified object with this list for equality. See {@link List#equals(Object)}.

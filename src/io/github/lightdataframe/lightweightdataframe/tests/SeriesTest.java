@@ -29,8 +29,82 @@ class SeriesTest
 
         sample = series.sample(20, false);
         assertEquals(10, sample.size());
+
+        series = new Series();
+        sample = series.sample(20, false);
+        assertEquals(0, sample.size());
     }
 
+    @Test
+    void sample1()
+    {
+        Series series = new Series(Arrays.asList(1d, 2d, 3d, 4d, 5d, 6d, 7d, Double.NaN, 9d, 10d));
+
+        Series sample = series.sample(20, true, (s, i) -> i);
+        assertEquals(20, sample.size());
+        sample = series.sample(20, false, (s, i) -> i);
+        assertEquals(9, sample.size());
+
+        sample = series.sample(20, false, (s, i) -> i != 0 ? 0 : 1);
+        assertEquals(1, sample.size());
+
+        sample = series.sample(20, false, (s, i) -> 0);
+        assertEquals(0, sample.size());
+    }
+
+    @Test
+    void sample2()
+    {
+        Series s = TestUtil.randomSeries(5, 0.5);
+        Series sample = s.sample(20, false);
+        assertEquals(5, sample.size());
+        for(double v : sample)
+            assertTrue(s.contains(v));
+
+        sample = s.sample(20, true);
+        assertEquals(20, sample.size());
+        for(double v : sample)
+            assertTrue(s.contains(v));
+
+    }
+
+    @Test
+    void testSampleAllZerosOrNanWeights()
+    {
+        Series series = TestUtil.randomSeries(5, 0.5);
+        Series sample = series.sample(5, true, (s, i) -> 0);
+        assertEquals(0, sample.size());
+        sample = series.sample(5, true, (s, i) -> Double.NaN);
+        assertEquals(0, sample.size());
+        sample = series.sample(5, true, (s, i) -> i > 0 ? Double.NaN : 1);
+        assertEquals(5, sample.size());
+        sample = series.sample(5, false, (s, i) -> i > 0 ? Double.NaN : 1);
+        assertEquals(1, sample.size());
+    }
+
+    @Test
+    void testSampleVisualize()
+    {
+        Series series = TestUtil.randomSeries(5, 0.1);
+        series.set(0, Double.NaN);
+        series.print();
+        Series sample = series.sample(10, true, (s, i) -> i < 1 ? 100 : 1);
+        sample.print();
+    }
+
+    @Test
+    void testSampleEmptySeries()
+    {
+        Series series = new Series();
+        Series sample = series.sample(20, false, (s, i) -> i);
+        assertEquals(0, sample.size());
+        sample = series.sample(20, true, (s, i) -> i);
+        assertEquals(0, sample.size());
+        sample = series.sample(20, true);
+        assertEquals(0, sample.size());
+        sample = series.sample(20, false);
+        assertEquals(0, sample.size());
+    }
 
     @Test
     void unique()
