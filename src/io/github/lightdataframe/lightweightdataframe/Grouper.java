@@ -50,7 +50,6 @@ public class Grouper
         };
     }
 
-
     /**
      * Strategy to group rows into a specified number of non-overlapping groups.
      *
