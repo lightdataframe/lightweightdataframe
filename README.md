@@ -1,5 +1,5 @@
 
-Lightweight library implementing Dataframe and Series objects for scientific and Data Science computations.
+Lightweight library implementing Dataframe and Series objects for scientific computations.
 
 Supports the following operations:
 
@@ -55,9 +55,15 @@ Dataframe df = people.stream()
 df.printStatistics();
 
 
+
+// ---- Mapping ----
+
+Series bmi = df.apply(Mapper.mapByRow(row -> row.get(WEIGHT) / Math.pow(row.get(HEIGHT) / 100, 2)));
+
+        
 // ---- Sorting ----
 
-Dataframe sortedDataframe = df.sort(true, Sorter.sortByColumn(AGE, age -> age));
+Dataframe sortedDataframe = df.sort(true, Sorter.sortByColumn(true, AGE, age -> age));
 
 Dataframe shuffledDataframe = df.sort(true, Sorter.shuffle());
 

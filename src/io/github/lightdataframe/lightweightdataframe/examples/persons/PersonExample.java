@@ -12,6 +12,7 @@ public class PersonExample
     public static final String HEIGHT = "height";
     public static final String WEIGHT = "weight";
     public static final String AGE = "age";
+    public static final String BMI = "bmi";
 
 
     public static void main(String[] args)
@@ -53,6 +54,13 @@ public class PersonExample
 
         df.print();
         df.printStatistics();
+
+
+        // ---- Mapping ----
+
+
+        Series bmi = df.apply(Mapper.mapByRow(row -> row.get(WEIGHT) / Math.pow(row.get(HEIGHT) / 100, 2)));
+        df.setColumn(BMI, bmi);
 
 
         // ---- Sorting ----

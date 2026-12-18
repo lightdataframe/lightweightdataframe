@@ -1,10 +1,9 @@
 package io.github.lightdataframe.lightweightdataframe.tests;
 
-import io.github.lightdataframe.lightweightdataframe.Dataframe;
-import io.github.lightdataframe.lightweightdataframe.Grouper;
-import io.github.lightdataframe.lightweightdataframe.RowGrouper;
+import io.github.lightdataframe.lightweightdataframe.*;
 import org.junit.jupiter.api.Test;
 
+import javax.xml.crypto.Data;
 import java.util.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -19,16 +18,26 @@ public class GrouperTest
 
         Dataframe df = TestUtil.randomDataframe(8);
 
+        Map<Object, Dataframe> groups = df.group(rowGrouper);
+        assertEquals(4, groups.size());
 
         // Test splitting into groups
         List<Object> result = rowGrouper.getRowGroups(df, 4);
         assertEquals(Collections.singletonList(2), result);
 
-        Map<Object, Dataframe> groups = df.group(Grouper.split(1));
+        groups = df.group(Grouper.split(1));
 
         assertEquals(1, groups.size());
+    }
 
+    @Test
+    void testSplitValid1()
+    {
+        RowGrouper rowGrouper = Grouper.split(4);
 
+        Dataframe df = TestUtil.randomDataframe(14);
+        Map<Object, Dataframe> groups = df.group(rowGrouper);
+        assertEquals(4, groups.size());
     }
 
     @Test
@@ -79,6 +88,15 @@ public class GrouperTest
     }
 
     @Test
+    void testSlidingWindowValid2()
+    {
+        RowGrouper rowGrouper = Grouper.slidingWindow(3, 5);
+        Dataframe df = TestUtil.randomDataframe(8);
+
+        Map<Object, Dataframe> groups = df.group(rowGrouper);
+    }
+
+    @Test
     void testSlidingWindowEmptyGroup()
     {
         RowGrouper rowGrouper = Grouper.slidingWindow(1, 3);
@@ -86,7 +104,7 @@ public class GrouperTest
 
         // Test with an index not a multiple of step
         List<Object> result = rowGrouper.getRowGroups(df, 3);
-        assertTrue(!result.isEmpty());
+        assertFalse(result.isEmpty());
     }
 
     @Test
@@ -94,13 +112,138 @@ public class GrouperTest
     {
         // Test slidingWindow with invalid parameters
         assertThrows(IllegalArgumentException.class, () -> Grouper.slidingWindow(1, -1));
+        assertThrows(IllegalArgumentException.class, () -> Grouper.slidingWindow(0, 1));
+        assertThrows(IllegalArgumentException.class, () -> Grouper.slidingWindow(1, 0));
     }
 
     @Test
     void testRandomGroups()
     {
         Dataframe df = TestUtil.randomDataframe(16);
+        RowGrouper grouper = Grouper.random(16,1);
 
-        Map<Object, Dataframe> groups = df.group(Grouper.random(4,2));
+        Map<Object, Dataframe> groups = df.group(grouper);
+
+
+        Dataframe df2 = df.groupAggregate(
+                grouper,
+                new Aggregator()
+                        .addAggregation("test", df0 -> df0.getColumn("col0").sum())
+        );
+
+    }
+
+    @Test
+    void trainTestSplit()
+    {
+        Dataframe df = TestUtil.randomDataframe(13);
+
+        Map<Object, Dataframe>  groups = df.group(Grouper.trainTestSplit(0.4));
+        assertEquals(2, groups.size());
+        Dataframe finalDf = df;
+
+        df = new Dataframe();
+        groups = df.group(Grouper.trainTestSplit(0.4));
+        assertEquals(2, groups.size());
+
+        df = TestUtil.randomDataframe(1);
+        groups = df.group(Grouper.trainTestSplit(0.4));
+        assertEquals(2, groups.size());
+
+        assertThrows(IllegalArgumentException.class, () -> finalDf.group(Grouper.trainTestSplit(-1)));
+        assertThrows(IllegalArgumentException.class, () -> finalDf.group(Grouper.trainTestSplit(1.1)));
+    }
+
+    @Test
+    void binsTest()
+    {
+        Dataframe df = new Dataframe();
+
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 0d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 2d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 3d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 4d);
+        df.append(row);
+
+        df.print();
+        Map<Object, Dataframe>  groups = df.group(Grouper.bins("col0", 5, 0, 5));
+
+    }
+
+    @Test
+    void binsGraph() throws InterruptedException
+    {
+        Dataframe df = new Dataframe();
+        df.setColumn("gaussian", TestUtil.randomGaussianSeries(1000, 20, 5, 0.05));
+        df.setColumn("uniform", TestUtil.randomSeries(1000, 0.05));
+
+        RowGrouper grouper = Grouper.bins("gaussian", 20, 0, 40);
+
+        Map<Object, Dataframe> groups = df.group(grouper);
+        groups.remove(Double.NaN);
+
+        Dataframe result = df.groupAggregate(grouper,
+                new Aggregator()
+                        .addAggregation("size", Dataframe::size)
+                        .addAggregation("maxu", df0 -> df0.getColumn("uniform").withoutNan().max() * 100)
+        );
+        assertEquals(21, result.size());
+
+        result = result.remove(result.size() - 1);
+        result.print();
+        Plotter.line(result);
+    }
+
+    @Test
+    void binsTest2()
+    {
+        Dataframe df = TestUtil.randomDataframe(1000);
+        Map<Object, Dataframe>  groups = df.group(Grouper.bins("col0", 10, df.getColumn("col0").withoutNan().min(), df.getColumn("col0").withoutNan().max()));
+        assertEquals(11, groups.size());
+    }
+
+    @Test
+    void binsTest3()
+    {
+        Dataframe df = new Dataframe();
+
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", Double.NaN);
+        df.append(row);
+        Map<Object, Dataframe>  groups = df.group(Grouper.bins("col0", 10, 0, 2));
+        assertEquals(11, groups.size());
+    }
+
+    @Test
+    void binsTest4()
+    {
+        Dataframe df = new Dataframe();
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 2d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        df.append(row);
+        row = new LinkedHashMap<>();
+        row.put("col0", 4d);
+        df.append(row);
+
+        RowGrouper grouper = Grouper.bins("col0", 1, 1, 1);
+        Map<Object, Dataframe> groups = df.group(grouper);
+        assertEquals(2, groups.size());
+        assertEquals(0, groups.values().stream().findFirst().get().size());
     }
 }

@@ -68,4 +68,28 @@ public class TestUtil
             v = null;
         return v;
     }
+
+    public static Series randomGaussianSeries(int n, double mean, double stddev, double nanProb)
+    {
+        Series series = new Series();
+        for(int i = 0; i < n; i++)
+            series.add(randomGaussian(mean, stddev, nanProb));
+        return series;
+    }
+
+    public static Double randomGaussian(double mean, double stdev, double nanProb)
+    {
+        double v = random.nextGaussian() * stdev + mean;
+        if(random.nextDouble() < nanProb)
+            return null;
+        return v;
+    }
+
+    public static Map<String, Double> replaceNulls(Map<String, Double> map)
+    {
+        for(String key : map.keySet())
+            if(map.get(key) == null)
+                map.put(key, Double.NaN);
+        return map;
+    }
 }

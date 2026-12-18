@@ -1,10 +1,8 @@
 package io.github.lightdataframe.lightweightdataframe;
 
 
-import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
-import java.util.Objects;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
 
@@ -21,7 +19,7 @@ public class Filter
      * @return a row filter that retains only the rows passing the test
      */
     public static RowFilter valueTest(String column, Predicate<Double> valueTest)
-        {
+    {
         if(column == null)
             throw new IllegalArgumentException("column is null");
         if(valueTest == null)
@@ -184,5 +182,54 @@ public class Filter
         if (filter == null)
             throw new IllegalArgumentException("filter is null");
         return (df, i) -> !filter.testRow(df, i);
+    }
+
+    /**
+     * Strategy to retain only the first occurrence of each row. Stateful, initializes before processing row 0.
+     * @return a row filter that retains only the first occurrence of each row
+     */
+    public static RowFilter unique()
+    {
+        List<Row> rows = new ArrayList<>();
+        return (df, i) -> {
+            if(i == 0)
+                rows.clear();
+
+            Row row = df.getRow(i);
+            if(rows.contains(row))
+                return false;
+            rows.add(row);
+            return true;
+        };
+    }
+
+    /**
+     * Strategy to retain only duplicate rows. Stateful, initializes before processing row 0.
+     * @param onlyFirst whether to retain only the first occurrence of duplicate rows or all occurrences
+     * @return a row filter that retains duplicate rows
+     */
+    public static RowFilter duplicates(boolean onlyFirst)
+    {
+        List<Row> scanned = new ArrayList<>();
+        List<Row> returned = new ArrayList<>();
+
+        return (df, i) -> {
+            if(i == 0)
+            {
+                scanned.clear();
+                returned.clear();
+            }
+
+            Row row = df.getRow(i);
+
+            if(scanned.contains(row) && !(onlyFirst && returned.contains(row)))
+            {
+                returned.add(row);
+                return true;
+            }
+
+            scanned.add(row);
+            return false;
+        };
     }
 }

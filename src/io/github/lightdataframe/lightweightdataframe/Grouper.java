@@ -76,8 +76,7 @@ public class Grouper
         if(step <= 0 || windowSize <= 0)
             throw new IllegalArgumentException("step and windowSize must be greater than 0");
 
-        return (df, n) ->
-        {
+        return (df, n) -> {
             List<Object> groups = new ArrayList<>();
             for (int i = n; i >= Math.max(n - windowSize + 1, 0); i--)
                 if(i % step == 0)
@@ -86,26 +85,7 @@ public class Grouper
         };
     }
 
-    /*
-     * Strategy to group rows based on sliding window strategy with step equal to 1
-     *
-     * @param windowSize sliding window size
-     * @return a row grouper that groups rows based on a sliding window strategy
 
-    public static RowGrouper slidingWindow(int windowSize)
-    {
-        if(windowSize <= 0)
-            throw new IllegalArgumentException("windowSize must be greater than 0");
-
-        return (df, n) ->
-        {
-            List<Object> groups = new ArrayList<>();
-            for (int i = n; i >= Math.max(n - windowSize + 1, 0); i--)
-                    groups.add(i);
-            return groups;
-        };
-    }
-     */
     /**
      * Strategy to assign random groups to rows.
      * @param numGroups number of groups to assign the rows to
@@ -119,19 +99,111 @@ public class Grouper
         if(numGroupsPerRow < 0)
             throw new IllegalArgumentException("numGroupsPerRow must be greater or equal to 0");
 
-        return  (df, n) ->
+        return new RowGrouper()
         {
-            int m = numGroupsPerRow;
-            List<Integer> groups = IntStream.range(0, numGroups).boxed().collect(Collectors.toList());
-            List<Object> sample = new ArrayList<>();
-            while(!groups.isEmpty() && m > 0)
+            @Override
+            public List<Object> getRowGroups(Dataframe df, int n)
             {
-                int idx = (int) (groups.size() * Math.random());
-                sample.add(groups.remove(idx));
-                m--;
+                int m = numGroupsPerRow;
+                List<Integer> groups = IntStream.range(0, numGroups).boxed().collect(Collectors.toList());
+                List<Object> sample = new ArrayList<>();
+                while(!groups.isEmpty() && m > 0)
+                {
+                    int idx = (int) (groups.size() * Math.random());
+                    sample.add(groups.remove(idx));
+                    m--;
+                }
+                return sample;
             }
-            return sample;
+
+            @Override
+            public List<Object> getGroupsList(Dataframe df)
+            {
+                return IntStream.range(0, numGroups).boxed().collect(Collectors.toList());
+            }
         };
     }
 
+    /**
+     * Strategy to split rows into training and test sets.
+     * @param trainingPercentage percentages of rows for the training set
+     * @return a row grouper that split the dataframe in train and test sets
+     */
+    public static RowGrouper trainTestSplit(double trainingPercentage)
+    {
+        if(trainingPercentage < 0 || trainingPercentage > 1)
+            throw new IllegalArgumentException("trainingPercentage must be between 0 and 1");
+
+        return new RowGrouper()
+        {
+            @Override
+            public List<Object> getRowGroups(Dataframe df, int n)
+            {
+                int trainingRows = (int) Math.ceil(trainingPercentage * df.size());
+                return Collections.singletonList(n < trainingRows ? "train" : "test");
+            }
+
+            @Override
+            public List<Object> getGroupsList(Dataframe df)
+            {
+                return Arrays.asList("train", "test");
+            }
+        };
+    }
+
+    /**
+     * Splits values from the given column into equal bins. A bin for nan values is added at the end.
+     * @param column column to evaluate values from
+     * @param nbins number of bins to split values into
+     * @param min minimum value inclusive. Values lesser than this are ignored
+     * @param max maximum value exclusive. Values greater or equal to this are ignored
+     * @return a row grouper that splits the dataframe into bins
+     */
+    public static RowGrouper bins(String column, int nbins, double min, double max)
+    {
+        if(column == null)
+            throw new IllegalArgumentException("column is null");
+        if(nbins <= 0)
+            throw new IllegalArgumentException("nbins must be >= 1");
+        if(Double.isNaN(min) || Double.isNaN(max))
+            throw new IllegalArgumentException("min and max must not be nan");
+        if(max < min)
+            throw new IllegalArgumentException("max must be >= min");
+
+        double interval = (max - min) / nbins;
+
+        return new RowGrouper()
+        {
+            @Override
+            public List<Object> getRowGroups(Dataframe df, int n)
+            {
+                if(!df.getColumns().contains(column))
+                    throw new IllegalArgumentException("column " + column + " not present in the dataframe");
+
+                double v = df.getRow(n).get(column);
+
+                if(Double.isNaN(v))
+                    return Collections.singletonList(Double.NaN);
+
+                if(v < min || v >= max)
+                    return Collections.emptyList();
+
+                int b = 0;
+                while(min + b * interval <= v)
+                    b++;
+
+                return Collections.singletonList(b - 1);
+            }
+
+            @Override
+            public List<Object> getGroupsList(Dataframe df)
+            {
+                List<Object> groups = new ArrayList<>();
+                for(int i = 0; i < nbins; i++)
+                    groups.add(i);
+                groups.add(Double.NaN);
+                return groups;
+            }
+        };
+    }
 }

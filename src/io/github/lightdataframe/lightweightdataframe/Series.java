@@ -307,6 +307,29 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
     }
 
     /**
+     * Returns the duplicate values of the series.
+     * @param onlyFirst whether to return only the first occurrence of duplicates or all occurrences
+     * @return a new series containing the duplicate values
+     */
+    public Series duplicates(boolean onlyFirst)
+    {
+        Series scanned = new Series();
+        Series returned = new Series();
+        Series series = new Series();
+        for(Double v : this)
+        {
+            if(scanned.contains(v) && !(onlyFirst && returned.contains(v)))
+            {
+                returned.add(v);
+                series.add(v);
+            }
+            scanned.add(v);
+        }
+        return series;
+    }
+
+
+    /**
      * Replaces values of the series matching the given predicate.
      * @param newValue value to replace the series values with
      * @param replacePredicate predicate to match values to be replaced
@@ -850,6 +873,63 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
         return count;
     }
 
+    /**
+     * For each unique value in the series count its number of occurrences.
+     * @return a dictionary (value, n) containing the count for every unique value
+     */
+    public Map<Double, Integer> count()
+    {
+        Map<Double, Integer> counts = new LinkedHashMap<>();
+        for(double v : this)
+        {
+            if(!counts.containsKey(v))
+                counts.put(v, 0);
+            counts.put(v, counts.get(v) + 1);
+        }
+        return counts;
+    }
+
+    /**
+     * Groups the series into equal bins. A bin for nan values is added at the end.
+     * @param nbins number of bins to split the series into
+     * @param min minimum value inclusive. Values lesser than this are ignored
+     * @param max maximum value exclusive. Values greater or equal to this are ignored
+     * @return a dictionary (bin, values), where for each bin the corresponding values are grouped
+     */
+    public Map<Double, Series> bins(int nbins, double min, double max)
+    {
+        if(nbins <= 0)
+            throw new IllegalArgumentException("nbins must be greater than 0");
+        if(Double.isNaN(min) || Double.isNaN(max))
+            throw new IllegalArgumentException("min and max must not be nan");
+        if(max < min)
+            throw new IllegalArgumentException("max must be >= min");
+
+        Map<Double, Series> bins = new LinkedHashMap<>();
+
+        for(double i = 0; i < nbins; i++)
+            bins.put(i, new Series());
+
+        bins.put(Double.NaN, new Series());
+
+        double interval = (max - min) / nbins;
+
+        for(double v : this)
+        {
+            if(Double.isNaN(v))
+            {
+                bins.get(Double.NaN).add(v);
+                continue;
+            }
+            if(v < min || v >= max)
+                continue;
+            double b = 0;
+            while(min + b * interval <= v)
+                b++;
+            bins.get(b - 1).add(v);
+        }
+        return bins;
+    }
 
     /**
      * Computes and returns a map of statistical metrics for the current series.
@@ -879,6 +959,17 @@ public class Series extends ArrayList<Double> implements Serializable, Cloneable
         return stats;
     }
 
+    /**
+     * Converts the series into a double array
+     * @return a double array with the series values
+     */
+    public double[] toDoubleArray()
+    {
+        double[] array = new double[size()];
+        for(int i = 0; i < size(); i++)
+            array[i] = get(i);
+        return array;
+    }
 
     /**
      * Compares the specified object with this list for equality. See {@link List#equals(Object)}.

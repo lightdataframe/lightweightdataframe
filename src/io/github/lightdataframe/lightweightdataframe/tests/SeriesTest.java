@@ -1,5 +1,6 @@
 package io.github.lightdataframe.lightweightdataframe.tests;
 
+import io.github.lightdataframe.lightweightdataframe.Plotter;
 import io.github.lightdataframe.lightweightdataframe.Series;
 import org.junit.jupiter.api.Test;
 
@@ -9,6 +10,7 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -115,6 +117,36 @@ class SeriesTest
     }
 
     @Test
+    void duplicates()
+    {
+        Series series = new Series(Arrays.asList(1d, Double.NaN, 4d, 4d, 4d, 7d, 7d, 8d, Double.NaN, 10d));
+
+        Series duplicates = series.duplicates(false);
+        assertEquals(Arrays.asList(4d, 4d, 7d, Double.NaN), duplicates);
+        duplicates = series.duplicates(true);
+        assertEquals(Arrays.asList(4d, 7d, Double.NaN), duplicates);
+
+        series = new Series(Arrays.asList(1d, 1d, 1d, 4d, 4d, 4d, 7d, 7d, 8d, Double.NaN, 8d, 8d, Double.NaN, 10d));
+        duplicates = series.duplicates(false);
+        assertEquals(Arrays.asList(1d, 1d, 4d, 4d, 7d, 8d, 8d, Double.NaN), duplicates);
+
+
+        duplicates = series.duplicates(true);
+        assertEquals(Arrays.asList(1d, 4d, 7d, 8d, Double.NaN), duplicates);
+    }
+
+    @Test
+    void toDoubleArray()
+    {
+        Series series = new Series(Arrays.asList(1d, 2d, Double.NaN, Double.NaN, 0d));
+        double[] expected = new double[]{1d, 2d, Double.NaN, Double.NaN, 0d};
+        assertArrayEquals(expected, series.toDoubleArray());
+
+        series = new Series();
+        assertArrayEquals(new double[]{}, series.toDoubleArray());
+    }
+
+    @Test
     void argmax()
     {
         int amin = new Series().argmax();
@@ -207,17 +239,34 @@ class SeriesTest
     @Test
     void count()
     {
-        Series series = new Series(Arrays.asList(1d, 2d, 3d, null, 5d, 6d, 7d, 8d, null, 10d));
+        Series series = new Series(Arrays.asList(1d, 2d, 2d, null, 5d, 6d, 7d, 8d, null, 10d));
 
         assertEquals(1, series.count(1d));
+        assertEquals(2, series.count(2d));
         assertEquals(1, series.count(8d));
         assertEquals(2, series.count(Double.NaN));
+    }
+
+    @Test
+    void count2()
+    {
+        Series series = new Series(Arrays.asList(1d, 2d, 2d, null, 5d, 6d, 7d, 8d, null, 10d));
+
+        Map<Double, Integer> counts = series.count();
+        assertEquals(1, counts.get(1d));
+        assertEquals(2, counts.get(2d));
+        assertEquals(1, counts.get(8d));
+        assertEquals(2, counts.get(Double.NaN));
+
+        series = TestUtil.randomSeries(2000);
+        counts = series.count();
     }
 
 
     @Test
     void print()
     {
+        new Series().print();
         Series series = Series.range(0, 10, 0.1);
         series.print();
 
@@ -636,5 +685,56 @@ class SeriesTest
         series = new Series(Arrays.asList(3d, 2d, 1d, Double.NaN, Double.NaN));
         series = series.replace(Double.NaN, v -> !Double.isNaN(v));
         assertTrue(series.all(v -> Double.isNaN(v)));
+    }
+
+    @Test
+    void bins()
+    {
+        Series series = new Series(Arrays.asList(3d, 2d, 1d, Double.NaN, Double.NaN));
+        Map<Double, Series> bins = series.bins(4, 0, 4);
+        assertEquals(5, bins.size());
+
+        series = new Series(Arrays.asList(0d, 1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d, 9d));
+        bins = series.bins(10, 0, 10);
+        assertEquals(11, bins.size());
+
+        series = new Series(Arrays.asList(0d, 1d, 2d, 3d, 4d, 5d, 6d, 7d, 8d, 9d));
+
+        bins = series.bins(10, 5, 5);
+
+    }
+    @Test
+    void binsInvalid()
+    {
+        Series series = new Series(Arrays.asList(3d, 2d, 1d, Double.NaN, Double.NaN));
+        assertThrows(IllegalArgumentException.class, () -> series.bins(0, 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> series.bins(-1, 1, 2));
+        assertThrows(IllegalArgumentException.class, () -> series.bins(0, 3, 2));
+    }
+
+    @Test
+    void bins2()
+    {
+        Series series = TestUtil.randomSeries(20);
+        Map<Double, Series> bins = series.bins(5, series.withoutNan().min(), series.withoutNan().max());
+        assertEquals(6, bins.size());
+    }
+
+    @Test
+    void binsGraph() throws InterruptedException
+    {
+        Series s = TestUtil.randomGaussianSeries(1000, 10, 2, 0.05);
+
+        Map<Double, Series> bins = s.bins(20, 0, 20);
+        assertEquals(21, bins.size());
+
+        bins.remove(Double.NaN);
+        assertEquals(20, bins.size());
+
+        Series binSeries = new Series();
+        for(Series s0 : bins.values())
+            binSeries.add((double)s0.size());
+
+        Plotter.line(binSeries);
     }
 }

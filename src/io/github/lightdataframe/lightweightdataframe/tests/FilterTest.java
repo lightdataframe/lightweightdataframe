@@ -2,6 +2,7 @@ package io.github.lightdataframe.lightweightdataframe.tests;
 
 import io.github.lightdataframe.lightweightdataframe.Dataframe;
 import io.github.lightdataframe.lightweightdataframe.Filter;
+import io.github.lightdataframe.lightweightdataframe.RowFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -73,5 +74,194 @@ public class FilterTest
         Map<String, Double> invalidValues = new LinkedHashMap<>();
         invalidValues.put("invalid_col", null);
         assertThrows(IllegalArgumentException.class, () -> df.filter(Filter.valuesMatch(invalidValues)));
+    }
+
+
+    @Test
+    void unique()
+    {
+        df = new Dataframe();
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        row.put("col1", 2d);
+        row.put("col2", 2d);
+        row.put("col3", 2d);
+        row.put("col4", 2d);
+        row.put("col5", 2d);
+        Map<String, Double> row2 = new LinkedHashMap<>();
+        row2.put("col0", 3d);
+        row2.put("col1", 2d);
+        row2.put("col2", 5d);
+        row2.put("col3", 2d);
+        row2.put("col4", 2d);
+        row2.put("col5", 5d);
+        df.append(row);
+        df.append(TestUtil.randomRow());
+        df.append(TestUtil.randomRow());
+        df.append(row);
+        df.append(TestUtil.randomRow());
+        df.append(row2);
+        df.append(row2);
+        df.append(row);
+        assertEquals(8, df.size());
+        df.print();
+        System.out.println();
+        df = df.filter(Filter.unique());
+        df.print();
+        assertEquals(5, df.size());
+    }
+
+
+    @Test
+    void unique2()
+    {
+        RowFilter filter = Filter.unique();
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        row.put("col1", 2d);
+        row.put("col2", 2d);
+        row.put("col3", 2d);
+        row.put("col4", 2d);
+        row.put("col5", 2d);
+        Map<String, Double> row2 = new LinkedHashMap<>();
+        row2.put("col0", 3d);
+        row2.put("col1", 2d);
+        row2.put("col2", 5d);
+        row2.put("col3", 2d);
+        row2.put("col4", 2d);
+        row2.put("col5", 5d);
+        df = new Dataframe();
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df = df.filter(filter);
+        assertEquals(2, df.size());
+        assertEquals(row, df.getRow(0));
+        assertEquals(row2, df.getRow(1));
+        df.print();
+
+        df = new Dataframe();
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df = df.filter(filter);
+        assertEquals(2, df.size());
+        assertEquals(row2, df.getRow(0));
+        assertEquals(row, df.getRow(1));
+    }
+
+
+    @Test
+    void duplicates()
+    {
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        row.put("col1", 2d);
+        row.put("col2", 2d);
+        row.put("col3", 2d);
+        row.put("col4", 2d);
+        row.put("col5", 2d);
+        Map<String, Double> row2 = new LinkedHashMap<>();
+        row2.put("col0", 3d);
+        row2.put("col1", 2d);
+        row2.put("col2", 5d);
+        row2.put("col3", 2d);
+        row2.put("col4", 2d);
+        row2.put("col5", 5d);
+        df = new Dataframe();
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(TestUtil.randomRow());
+        df.append(TestUtil.randomRow());
+        Dataframe df0 = df.filter(Filter.duplicates(false));
+        df0.print();
+        assertEquals(5, df0.size());
+        df0 = df.filter(Filter.duplicates(true));
+        df0.print();
+        assertEquals(2, df0.size());
+    }
+
+
+    @Test
+    void duplicates2()
+    {
+        RowFilter filter = Filter.duplicates(false);
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        row.put("col1", 2d);
+        row.put("col2", 2d);
+        row.put("col3", 2d);
+        row.put("col4", 2d);
+        row.put("col5", 2d);
+        Map<String, Double> row2 = new LinkedHashMap<>();
+        row2.put("col0", 3d);
+        row2.put("col1", 2d);
+        row2.put("col2", 5d);
+        row2.put("col3", 2d);
+        row2.put("col4", 2d);
+        row2.put("col5", 5d);
+        df = new Dataframe();
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(TestUtil.randomRow());
+        df.append(TestUtil.randomRow());
+        Dataframe df0 = df.filter(filter);
+        df = new Dataframe();
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(row2);
+        df.append(row);
+        df.append(TestUtil.randomRow());
+        df.append(TestUtil.randomRow());
+        df0 = df.filter(filter);
+    }
+
+    @Test
+    void uniqueDuplicates()
+    {
+        RowFilter unique = Filter.unique();
+        RowFilter duplicates = Filter.duplicates(false);
+        Random random = new Random();
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1d);
+        row.put("col1", 2d);
+        row.put("col2", 2d);
+        row.put("col3", 2d);
+        row.put("col4", 2d);
+        row.put("col5", 2d);
+
+        for(int i = 0; i < 50; i++)
+            df.insert(random.nextInt(df.size()), row);
+
+        Dataframe df0 = df.filter(unique);
+        Dataframe df1 = df.drop(duplicates);
+        assertEquals(df0.getRows(), df1.getRows());
+
+        df0 = df.drop(unique);
+        df1 = df.filter(duplicates);
+        assertEquals(df0.getRows(), df1.getRows());
+
+        df0 = df.filter(Filter.duplicates(false));
+        assertEquals(49, df0.size());
+        df0 = df.filter(Filter.duplicates(true));
+        assertEquals(1, df0.size());
     }
 }

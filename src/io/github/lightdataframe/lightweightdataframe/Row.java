@@ -81,6 +81,7 @@ public class Row implements Map<String, Double>
         return row.containsValue(value);
     }
 
+
     /**
      * Returns the value associated to the given column.
      *
@@ -93,7 +94,7 @@ public class Row implements Map<String, Double>
         if(column == null)
             throw new IllegalArgumentException("column is null");
         if(!containsKey(column))
-            return null;
+            throw new IllegalArgumentException("column " + column +" is not in row");
         return row.get(column);
     }
 
@@ -190,8 +191,6 @@ public class Row implements Map<String, Double>
     @Override
     public boolean equals(Object o)
     {
-        if (o == null || getClass() != o.getClass()) return false;
-        Row row1 = (Row) o;
-        return Objects.equals(row, row1.row);
+        return Objects.equals(row, o);
     }
 }

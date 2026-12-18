@@ -13,6 +13,8 @@ import java.util.stream.IntStream;
  */
 public class Dataframe implements Serializable, Cloneable
 {
+    protected List<String> columns = null;
+
     protected List<Map<String, Double>> data = new ArrayList<>();
 
 
@@ -24,6 +26,17 @@ public class Dataframe implements Serializable, Cloneable
     }
 
     /**
+     * Constructs an empty dataframe with the specified columns.
+     * @param columns dataframe columns
+     */
+    public Dataframe(List<String> columns)
+    {
+        if (columns == null)
+            throw new IllegalArgumentException("columns is null");
+        this.columns = new ArrayList<>(columns);
+    }
+
+    /**
      * Retrieves an unmodifiable list of column names.
      * If the data is empty, an empty list is returned.
      *
@@ -31,27 +44,26 @@ public class Dataframe implements Serializable, Cloneable
      */
     public List<String> getColumns()
     {
-        if (data.isEmpty())
-            return Collections.unmodifiableList(new ArrayList<>());
-        return Collections.unmodifiableList(new ArrayList<>(data.get(0).keySet()));
+        if (columns == null)
+            return Collections.emptyList();
+        return Collections.unmodifiableList(columns);
     }
 
     /**
      * Retrieves a column from the dataframe as a {@link Series}. Modifications to the series will not affect the dataframe.
      *
-     * @param column The name of the column to retrieve. If the dataframe is not empty, it must exist in the dataframe
-     * @return A series containing the values of the specified column. If the dataframe is empty, an empty series is returned
+     * @param column The name of the column to retrieve
+     * @return A series containing the values of the specified column
      * @throws IllegalArgumentException If the specified column name does not exist in the dataframe
      */
     public Series getColumn(String column)
     {
         if (column == null)
             throw new IllegalArgumentException("column is null");
-        if (data.isEmpty())
+        if (columns == null)
             throw new IllegalArgumentException("column " + column + " not found");
-        if (!data.get(0).containsKey(column))
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
-
 
         Series result = new Series();
 
@@ -83,6 +95,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("series is null");
         if (!data.isEmpty() && data.size() != series.size())
             throw new IllegalArgumentException("series size does not match dataframe size");
+        if (data.isEmpty() && columns != null && !series.isEmpty())
+            throw new IllegalArgumentException("series size does not match dataframe size");
+
 
         List<Map<String, Double>> modifiedData;
         if (data.isEmpty())
@@ -110,6 +125,11 @@ public class Dataframe implements Serializable, Cloneable
 
         data = new ArrayList<>(modifiedData);
 
+        if(columns == null)
+            columns = new ArrayList<>();
+        if(!columns.contains(column))
+            columns.add(column);
+
         return this;
     }
 
@@ -126,7 +146,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("column is null");
         if (mapFunction == null)
             throw new IllegalArgumentException("mapFunction is null");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         Series colSeries = getColumn(column);
@@ -156,9 +178,11 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("column is null");
         if (newName == null)
             throw new IllegalArgumentException("newName is null");
-        if (!getColumns().contains(column))
+        if (columns == null)
             throw new IllegalArgumentException("column " + column + " not found");
-        if (getColumns().contains(newName) && !column.equals(newName))
+        if (!columns.contains(column))
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (columns.contains(newName) && !column.equals(newName))
             throw new IllegalArgumentException("column " + newName + " already exists");
 
         List<Map<String, Double>> renamedData = data.stream()
@@ -178,6 +202,9 @@ public class Dataframe implements Serializable, Cloneable
 
         data = new ArrayList<>(renamedData);
 
+        int colIndex = columns.indexOf(column);
+        columns.set(colIndex, newName);
+
         return this;
     }
 
@@ -192,7 +219,9 @@ public class Dataframe implements Serializable, Cloneable
     {
         if (column == null)
             throw new IllegalArgumentException("column is null");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         List<Map<String, Double>> filteredData = data.stream()
@@ -200,6 +229,14 @@ public class Dataframe implements Serializable, Cloneable
                 .collect(Collectors.toList());
 
         data = new ArrayList<>(filteredData);
+
+        columns.remove(column);
+
+        if(columns.isEmpty())
+        {
+            columns = null;
+            data = new ArrayList<>();
+        }
 
         return this;
     }
@@ -214,11 +251,15 @@ public class Dataframe implements Serializable, Cloneable
      */
     public Dataframe reorderColumns(String... columns)
     {
+        if (this.columns == null && columns.length > 0)
+            throw new IllegalArgumentException("one or more columns not found in the dataframe");
         for (String column : columns)
+        {
             if (column == null)
                 throw new IllegalArgumentException("column is null");
-        if (columns.length > 0 && !getColumns().containsAll(Arrays.asList(columns)))
-            throw new IllegalArgumentException("one or more columns not found: [" + String.join(", ", columns) + "] in [" + String.join(", ", getColumns()) + "]");
+            if (!this.columns.contains(column))
+                throw new IllegalArgumentException("column " + column + " not found in [" + String.join(", ", this.columns) + "]");
+        }
 
         List<String> uniqueColumns = Arrays.stream(columns)
                 .distinct()
@@ -234,7 +275,18 @@ public class Dataframe implements Serializable, Cloneable
                     return newRow;
                 })
                 .collect(Collectors.toList());
+
         data = new ArrayList<>(reorderedData);
+
+        if(this.columns != null)
+        {
+            for(String col : this.columns)
+                if(!uniqueColumns.contains(col))
+                    uniqueColumns.add(col);
+            this.columns = uniqueColumns;
+        }
+
+
         return this;
     }
 
@@ -290,30 +342,29 @@ public class Dataframe implements Serializable, Cloneable
     {
         if (row == null)
             throw new IllegalArgumentException("row is null");
-        if (!data.isEmpty() && !row.keySet().containsAll(getColumns()))
+        if (columns != null && !row.keySet().containsAll(columns))
             throw new IllegalArgumentException(
-                    "one or more columns are missing: [" + String.join(", ", row.keySet()) + "] in [" + String.join(", ", getColumns()) + "]"
+                    "one or more columns are missing: [" + String.join(", ", row.keySet()) + "] in [" + String.join(", ", columns) + "]"
             );
-
 
         row = new LinkedHashMap<>(row);
         for (String col : row.keySet()) // The map could contain null values, so we need to replace them with Double.NaN
             if (row.get(col) == null)
                 row.put(col, Double.NaN);
 
-
-        if (!data.isEmpty()) // Only dataframe columns are retained and are ordered in column order
-        {
-            row = getColumns().stream()
+        if (columns == null)
+            columns = new ArrayList<>(row.keySet());
+        else
+            row = columns.stream()
                     .collect(Collectors.toMap(
                             column -> column,
                             row::get,
                             (a, b) -> a,
                             LinkedHashMap::new
                     ));
-        }
 
         data.add(row);
+
         return this;
     }
 
@@ -333,9 +384,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("row is null");
         if (n < 0 || n > data.size())
             throw new IllegalArgumentException("index out of bounds");
-        if (!data.isEmpty() && !row.keySet().containsAll(getColumns()))
+        if (columns != null && !row.keySet().containsAll(columns))
             throw new IllegalArgumentException(
-                    "one or more columns are missing: [" + String.join(", ", row.keySet()) + "] in [" + String.join(", ", getColumns()) + "]"
+                    "one or more columns are missing: [" + String.join(", ", row.keySet()) + "] in [" + String.join(", ", columns) + "]"
             );
 
         row = new LinkedHashMap<>(row);
@@ -343,17 +394,16 @@ public class Dataframe implements Serializable, Cloneable
             if (row.get(col) == null)
                 row.put(col, Double.NaN);
 
-
-        if (!data.isEmpty()) // Only dataframe columns are retained and reordered in column order
-        {
-            row = getColumns().stream()
+        if (columns == null)
+            columns = new ArrayList<>(row.keySet());
+        else
+            row = columns.stream()
                     .collect(Collectors.toMap(
                             column -> column,
                             row::get,
                             (a, b) -> a,
                             LinkedHashMap::new
                     ));
-        }
 
         data.add(n, row);
         return this;
@@ -390,7 +440,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("column is null");
         if (n < 0 || n >= data.size())
             throw new IllegalArgumentException("index out of bounds");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         return data.get(n).get(column);
@@ -417,12 +469,11 @@ public class Dataframe implements Serializable, Cloneable
                 values.put(col, Double.NaN);
 
         Map<String, Double> row = data.get(n);
-        for (String column : getColumns())
+        for (String column : row.keySet())
             if (values.containsKey(column))
                 row.put(column, values.get(column));
 
         return this;
-
     }
 
     /**
@@ -438,7 +489,9 @@ public class Dataframe implements Serializable, Cloneable
     {
         if (column == null)
             throw new IllegalArgumentException("column is null");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         data.forEach(row -> row.put(column, value));
@@ -477,7 +530,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("column is null");
         if (n < 0 || n >= data.size())
             throw new IllegalArgumentException("index out of bounds");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         data.get(n).put(column, value);
@@ -519,7 +574,9 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("column is null");
         if (valueTest == null)
             throw new IllegalArgumentException("test is null");
-        if (!getColumns().contains(column))
+        if (columns == null)
+            throw new IllegalArgumentException("column " + column + " not found");
+        if (!columns.contains(column))
             throw new IllegalArgumentException("column " + column + " not found");
 
         for (Map<String, Double> row : data)
@@ -552,8 +609,8 @@ public class Dataframe implements Serializable, Cloneable
             if (valueTest.test(row.get(column)))
                 row.put(column, newValue);
         });
-        return this;
 
+        return this;
     }
 
     /**
@@ -600,6 +657,8 @@ public class Dataframe implements Serializable, Cloneable
 
         Dataframe df = new Dataframe();
         df.data = new ArrayList<>(rows);
+        if(!rows.isEmpty())
+            df.columns = new ArrayList<>(rows.get(0).keySet());
         return df;
     }
 
@@ -654,7 +713,11 @@ public class Dataframe implements Serializable, Cloneable
         String formatString = "%" + printedValuesLength + "s";
         StringBuilder sb = new StringBuilder();
         List<String> columns = getColumns();
-        buildHeader(sb, false, columns);
+
+        if(columns.isEmpty())
+            sb.append("Empty dataframe\n");
+        else
+            buildHeader(sb, false, columns);
         if (size() <= maxPrintedRows)
         {
             for (Map<String, Double> row : data)
@@ -742,6 +805,8 @@ public class Dataframe implements Serializable, Cloneable
     {
         Dataframe df = new Dataframe();
         df.data = new ArrayList<>(data.stream().map(LinkedHashMap::new).collect(Collectors.toList()));
+        if(columns != null)
+            df.columns = new ArrayList<>(columns);
         return df;
     }
 
@@ -808,6 +873,8 @@ public class Dataframe implements Serializable, Cloneable
                 .collect(Collectors.toList());
 
         sorted.data = new ArrayList<>(sortedData);
+        if(columns != null)
+            sorted.columns = new ArrayList<>(columns);
 
         return sorted;
     }
@@ -835,6 +902,18 @@ public class Dataframe implements Serializable, Cloneable
             throw new IllegalArgumentException("grouper is null");
 
         Map<Object, Dataframe> groups = new LinkedHashMap<>();
+
+        List<Object> groupsList = grouper.getGroupsList(this);
+        if(groupsList == null)
+            groupsList = new ArrayList<>();
+
+        for(Object group : groupsList)
+        {
+            Dataframe df = new Dataframe();
+            if(columns != null)
+                df.columns = new ArrayList<>(columns);
+            groups.put(group, df);
+        }
 
         for (int i = 0; i < size(); i++)
         {
@@ -879,6 +958,7 @@ public class Dataframe implements Serializable, Cloneable
     {
         if (filter == null)
             throw new IllegalArgumentException("filter is null");
+
         Dataframe filtered = new Dataframe();
 
         List<Map<String, Double>> filteredData = IntStream.range(0, size())
@@ -887,6 +967,8 @@ public class Dataframe implements Serializable, Cloneable
                 .collect(Collectors.toList());
 
         filtered.data = new ArrayList<>(filteredData);
+        if(columns != null)
+            filtered.columns = new ArrayList<>(columns);
 
         return filtered;
     }
@@ -911,6 +993,8 @@ public class Dataframe implements Serializable, Cloneable
                 .collect(Collectors.toList());
 
         filtered.data = new ArrayList<>(filteredData);
+        if(columns != null)
+            filtered.columns = new ArrayList<>(columns);
 
         return filtered;
     }
@@ -928,9 +1012,8 @@ public class Dataframe implements Serializable, Cloneable
 
         Dataframe aggregated = new Dataframe();
 
-        List<Map<String, Double>> data = new ArrayList<>();
-        data.add(aggregator.aggregate(this));
-        aggregated.data = data;
+        Map<String, Double> aggregation = aggregator.aggregate(this);
+        aggregated.append(aggregation);
 
         return aggregated;
     }
@@ -951,13 +1034,13 @@ public class Dataframe implements Serializable, Cloneable
 
         Map<Object, Dataframe> groups = group(grouper);
 
-        List<Map<String, Double>> data = groups.values()
+        Dataframe aggregated = new Dataframe();
+
+        groups.values()
                 .stream()
                 .map(aggregator::aggregate)
-                .collect(Collectors.toList());
+                .forEach(aggregated::append);
 
-        Dataframe aggregated = new Dataframe();
-        aggregated.data = new ArrayList<>(data);
         return aggregated;
     }
 
@@ -981,12 +1064,10 @@ public class Dataframe implements Serializable, Cloneable
 
         List<Integer> indices = sampleIndices(weights, n, replacement);
 
-        List<Map<String, Double>> sampledData = new ArrayList<>();
-        for(int i : indices)
-            sampledData.add(new LinkedHashMap<>(data.get(i)));
-
         Dataframe sampled = new Dataframe();
-        sampled.data = sampledData;
+
+        for(int i : indices)
+            sampled.append(data.get(i));
 
         return sampled;
     }
@@ -1022,12 +1103,10 @@ public class Dataframe implements Serializable, Cloneable
 
         List<Integer> indices = sampleIndices(weights, n, replacement);
 
-        List<Map<String, Double>> sampledData = new ArrayList<>();
-        for(int i : indices)
-            sampledData.add(new LinkedHashMap<>(data.get(i)));
-
         Dataframe sampled = new Dataframe();
-        sampled.data = sampledData;
+
+        for(int i : indices)
+            sampled.append(data.get(i));
 
         return sampled;
     }
@@ -1188,7 +1267,7 @@ public class Dataframe implements Serializable, Cloneable
         {
             return (acc0, acc1) ->
             {
-                acc0.data.addAll(acc1.data);
+                acc1.data.forEach(acc0::append);
                 return acc0;
             };
         }

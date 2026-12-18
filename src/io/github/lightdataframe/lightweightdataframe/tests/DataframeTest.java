@@ -62,6 +62,24 @@ public class DataframeTest
     }
 
     @Test
+    void setColumn2()
+    {
+        df = new Dataframe();
+        df.setColumn("col0", TestUtil.randomSeries(100));
+        assertEquals(Collections.singletonList("col0"), df.getColumns());
+        assertEquals(1, df.getColumns().size());
+        assertEquals(100, df.size());
+
+        df.dropColumn("col0");
+        assertEquals(Collections.emptyList(), df.getColumns());
+        assertEquals(0, df.size());
+        df.setColumn("col0", TestUtil.randomSeries(100));
+        assertEquals(Collections.singletonList("col0"), df.getColumns());
+        assertEquals(1, df.getColumns().size());
+        assertEquals(100, df.size());
+    }
+
+    @Test
     void renameColumn()
     {
         df.renameColumn("col0", "col0_new");
@@ -109,14 +127,18 @@ public class DataframeTest
         //Invalid
         assertThrows(IllegalArgumentException.class, () -> df.reorderColumns("col1", null));
         assertThrows(IllegalArgumentException.class, () -> df.reorderColumns("col6"));
-        assertThrows(IllegalArgumentException.class, () -> new Dataframe().reorderColumns("col0"));
+        assertThrows(IllegalArgumentException.class, () -> new Dataframe().reorderColumns("col0", "col1"));
         assertThrows(IllegalArgumentException.class, () -> new Dataframe().reorderColumns(null, null));
+        assertDoesNotThrow(() -> new Dataframe().reorderColumns());
         //Valid
         df.reorderColumns("col2", "col1", "col0");
         assertEquals(Arrays.asList("col2", "col1", "col0", "col3", "col4", "col5"), df.getColumns());
 
         for(Row row : df.getRows())
             assertEquals(Arrays.asList("col2", "col1", "col0", "col3", "col4", "col5"), new ArrayList<>(row.keySet()));
+
+
+        assertEquals(df.clone().getRows(), df.reorderColumns().getRows());
     }
 
     @Test
@@ -206,6 +228,31 @@ public class DataframeTest
         df.print();
     }
 
+    @Test
+    void append3()
+    {
+        df = new Dataframe(Arrays.asList("col0"));
+        Map<String, Double> testRow = new LinkedHashMap<>();
+        testRow.put("col0", 0d);
+        testRow.put("col1", 1d);
+        df.append(testRow);
+        assertEquals(1, df.size());
+
+        df = new Dataframe(Arrays.asList());
+        df.append(testRow);
+        assertEquals(0, df.getColumns().size());
+        assertEquals(1, df.size());
+    }
+
+    @Test
+    void appendInvalid()
+    {
+        df = new Dataframe(Arrays.asList("col0"));
+        Map<String, Double> testRow = new LinkedHashMap<>();
+        testRow.put("col1", 1d);
+        assertThrows(IllegalArgumentException.class, () -> df.append(testRow));
+    }
+
 
     @Test
     void insert()
@@ -216,18 +263,24 @@ public class DataframeTest
         assertThrows(IllegalArgumentException.class, () -> df0.insert(0, null));
         assertThrows(IllegalArgumentException.class, () -> df0.insert(1, TestUtil.randomRow()));
 
-        df0.insert(0, TestUtil.randomRow());
-        assertEquals(1, df0.size());
-
         Map<String, Double> testRow = TestUtil.randomRow();
         df0.insert(0, testRow);
+        assertEquals(1, df0.size());
+        assertEquals(TestUtil.replaceNulls(testRow), df0.getRow(0));
+
+        testRow = TestUtil.randomRow();
+        df0.insert(0, testRow);
         assertEquals(2, df0.size());
+        assertEquals(TestUtil.replaceNulls(testRow), df0.getRow(0));
 
         testRow = TestUtil.randomRow();
         df0.insert(2, testRow);
+        assertEquals(TestUtil.replaceNulls(testRow), df0.getRow(2));
 
-        df0.insert(df0.size(), TestUtil.randomRow());
+        testRow = TestUtil.randomRow();
+        df0.insert(df0.size(), testRow);
         assertEquals(4, df0.size());
+        assertEquals(TestUtil.replaceNulls(testRow), df0.getRow(3));
     }
 
     @Test
@@ -259,7 +312,6 @@ public class DataframeTest
         //Valid
         for(int i = 0; i < df.size(); i++)
             assertEquals(df.getRow(i).get("col0"), df.get("col0", i));
-
     }
 
     @Test
@@ -321,10 +373,12 @@ public class DataframeTest
         df.print();
     }
 
-
     @Test
     void print()
     {
+        new Dataframe().print();
+        new Dataframe(new ArrayList<>()).print();
+        new Dataframe(Arrays.asList("col0", "col1", "col2", "col3")).print();
         Dataframe df = TestUtil.randomDataframe(20);
         df.print();
         Dataframe.setMaxPrintedRows(0);
@@ -363,7 +417,6 @@ public class DataframeTest
     @Test
     void statistics()
     {
-
         assertEquals(6, df.statistics().size());
         df.printStatistics();
 
@@ -473,6 +526,24 @@ public class DataframeTest
         groups = df.group(Grouper.groupByRow(row -> Double.isNaN(row.get("col0")) ? Double.NaN : row.get("col0").intValue()));
     }
 
+    @Test
+    void groupEmptyWithColumns()
+    {
+        Dataframe df = TestUtil.randomDataframe(1);
+        df.remove(0);
+        Dataframe finalDf = df;
+        assertDoesNotThrow(() -> finalDf.getColumn("col0"));
+        assertDoesNotThrow(() -> finalDf.getColumn("col1"));
+
+        df = TestUtil.randomDataframe(5);
+        RowGrouper g = Grouper.random(20, 0);
+
+        Map<Object, Dataframe> groups = df.group(g);
+
+        for(Dataframe d : groups.values())
+            assertEquals(0, d.size());
+    }
+
 
     @Test
     void aggregate()
@@ -506,5 +577,81 @@ public class DataframeTest
 
         assertEquals(groups.size(), agg.size());
         assertEquals(Arrays.asList("sum4", "sum5"), agg.getColumns());
+    }
+
+    @Test
+    void columnsTest()
+    {
+        Dataframe df = new Dataframe(Arrays.asList("col0", "col1"));
+        assertEquals(2, df.getColumns().size());
+
+        df = TestUtil.randomDataframe(10);
+        for(int i = 0; i < 10; i++)
+            df.remove(0);
+        assertEquals(0, df.size());
+        assertEquals(6, df.getColumns().size());
+
+        df.print();
+
+        Map<String, Double> row = TestUtil.randomRow();
+        row.remove("col0");
+        Dataframe finalDf = df;
+        assertThrows(IllegalArgumentException.class, () -> finalDf.append(row));
+        Map<String, Double> row2 = TestUtil.randomRow();
+        row2.put("col7", 1d);
+        assertDoesNotThrow(() -> finalDf.append(row2));
+        assertEquals(1, df.size());
+
+        Map<Object, Dataframe> groups = df.group(Grouper.random(10, 2));
+
+        df.remove(0);
+
+        assertThrows(IllegalArgumentException.class, () -> finalDf.setColumn("newcol", TestUtil.randomSeries(10)));
+
+        assertDoesNotThrow(() -> finalDf.setColumn("newcol", TestUtil.randomSeries(0)));
+
+        assertThrows(IllegalArgumentException.class, () -> finalDf.append(TestUtil.randomRow()));
+    }
+
+    @Test
+    void columnsTest2()
+    {
+        df = TestUtil.randomDataframe(10);
+
+        for(String col : new ArrayList<>(df.getColumns()))
+            df.dropColumn(col);
+
+        assertEquals(0, df.size());
+        assertEquals(0, df.getColumns().size());
+
+        df.append(TestUtil.randomRow());
+        assertEquals(1, df.size());
+        assertEquals(6, df.getColumns().size());
+    }
+
+    @Test
+    void columnsTest3()
+    {
+        df = new Dataframe(Arrays.asList("col0", "col1" ,"col2", "col3"));
+
+        df.reorderColumns("col1", "col0", "col3");
+        assertEquals(Arrays.asList("col1", "col0", "col3", "col2"), df.getColumns());
+
+        Map<String, Double> row = new LinkedHashMap<>();
+        row.put("col0", 1.0);
+        row.put("col1", 2.0);
+        row.put("col2", 2.0);
+        row.put("col3", 2.0);
+        df.append(row);
+        df.append(row);
+        df.append(row);
+
+        assertEquals(3, df.size());
+        assertEquals(Arrays.asList("col1", "col0", "col3", "col2"), new ArrayList<>(df.getRow(0).keySet()));
+
+        df.dropColumn("col3");
+
+        df.remove(0);
+        df.reorderColumns("col1", "col0");
     }
 }
